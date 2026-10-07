@@ -86,3 +86,25 @@ test('every item carries the Gmail link for its message, and a group carries the
   const items = reconcile(parseOutput('[{"company":"Northwind Labs","role":"Staff Visual Product Designer, Design Systems","kind":"confirmation","date":"2026-09-20","gist":"Received.","from":"no-reply@ashbyhq.com","messageId":"abc123","subject":"Thanks for applying"}]'), notes);
   assert.equal(items[0].link, 'https://mail.google.com/mail/u/0/#all/abc123');
 });
+
+test('a posting link or a requisition id in the email picks the note, whatever the role is called', () => {
+  const linkedNotes = [
+    ...notes,
+    { id: 'Northwind Labs - Staff Visual Product Designer, Design Systems (2)', company: 'Northwind Labs', title: 'Staff Visual Product Designer, Design Systems', status: 'applied', score: 128, url: 'https://jobs.ashbyhq.com/northwind/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', jobId: 'ab:northwind:aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' },
+    { id: 'Halcyon Robotics - Lead Product Designer, Design Systems (9)', company: 'Halcyon Robotics', title: 'Lead Product Designer, Design Systems', status: 'applied', score: 100, url: 'https://halcyon.wd12.myworkdayjobs.com/External_Career_Site/job/x/Lead-Product-Designer--Design-Systems_JR100001', jobId: 'wd:halcyon:JR100001' },
+  ];
+  const parsed = parseOutput(JSON.stringify([
+    { company: 'Northwind Labs', role: 'Designer', kind: 'confirmation', date: '2026-10-01', gist: 'Received.', from: 'no-reply@ashbyhq.com', messageId: 'l1', subject: 'Thanks', postingUrl: 'https://jobs.ashbyhq.com/northwind/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee?utm=mail' },
+    { company: 'Halcyon Robotics', role: '', kind: 'rejection', date: '2026-10-02', gist: 'No.', from: 'halcyon@myworkday.com', messageId: 'l2', subject: 'Update', reqId: 'JR100001' },
+    { company: 'Northwind Labs', role: 'Designer', kind: 'confirmation', date: '2026-10-03', gist: 'x', from: 'a@b.c', messageId: 'l3', subject: 's', postingUrl: 'not a url' },
+  ]));
+  assert.equal(parsed[0].postingUrl, 'https://jobs.ashbyhq.com/northwind/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee?utm=mail');
+  assert.equal(parsed[2].postingUrl, '', 'a non-http value is dropped');
+  const r = reconcile(parsed, linkedNotes);
+  assert.equal(r[0].match, 'exact');
+  assert.equal(r[0].via, 'link');
+  assert.equal(r[0].noteId, 'Northwind Labs - Staff Visual Product Designer, Design Systems (2)');
+  assert.equal(r[1].match, 'exact');
+  assert.equal(r[1].noteId, 'Halcyon Robotics - Lead Product Designer, Design Systems (9)');
+  assert.equal(r[2].match, 'company-other-role', 'without a usable link the role text decides, as before');
+});
