@@ -1,6 +1,6 @@
 ---
 type: config
-updated: 2026-09-03
+updated: 2026-09-18
 ---
 # Search Criteria
 
@@ -8,7 +8,8 @@ updated: 2026-09-03
 
 How scoring works:
 - **titleTerms** — best single match in the job title counts fully, each extra match adds 5. Empty until the interview runs.
-- **titleExclude** — any hit in the title drops the job entirely.
+- **titleExclude** — any hit in the title drops the job entirely. Abbreviations are spelled out first, so "director" catches "Sr. Dir".
+- **companyExclude** — any hit in the company name drops the job entirely: industries, staffing agencies, names.
 - **noTitleMatchPenalty** — a posting whose title matches nothing in `titleTerms` takes this hit, so location and recency alone can't carry it over the bar.
 - **descTerms** — each term found in the description adds its weight (capped at `descCap`).
 - **seniority** — senior/staff/lead/principal adds; junior/intern subtracts.
@@ -51,6 +52,11 @@ How scoring works:
     "biomedical",
     "automotive",
     "aerospace"
+  ],
+  "companyExclude": [
+    "gambling",
+    "casino",
+    "staffing"
   ],
   "descTerms": {
     "design system": 6,
