@@ -876,7 +876,7 @@ export async function feeds() {
   return [
     row('remoteok', 'RemoteOK', open.remoteok !== false),
     row('hn', 'HN Who is hiring', open.hn !== false),
-    ...Object.entries(OPEN_SOURCES).map(([key, def]) => row(key, def.label, def.defaultOn ? open[key] !== false : !!open[key], key === 'adzuna' || key === 'usajobs')),
+    ...Object.entries(OPEN_SOURCES).map(([key, def]) => row(key, def.label, def.defaultOn ? open[key] !== false : !!open[key], ['adzuna', 'usajobs', 'thejobsapi'].includes(key))),
   ];
 }
 

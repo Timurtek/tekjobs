@@ -98,7 +98,14 @@ if (!ONLY && !RETRY) {
   for (const [label, r] of results) {
     extras.push([label, r]);
     health.feeds[label] = record(health.feeds[label], r);
-    if (r.ok) { for (const j of r.jobs) j.companyKey = `open:${label}`; jobs.push(...r.jobs); liveIdsByCompanyKey[`open:${label}`] = new Set(r.jobs.map((j) => j.id)); }
+    if (r.ok) {
+      for (const j of r.jobs) j.companyKey = `open:${label}`;
+      jobs.push(...r.jobs);
+      // A feed that answers with the newest postings in a window (`recentOnly`) says what is new, not what is
+      // still open, so a posting it leaves out has not closed. Keeping its key out of the live ids is how
+      // markClosedListings leaves a source alone.
+      if (!r.recentOnly) liveIdsByCompanyKey[`open:${label}`] = new Set(r.jobs.map((j) => j.id));
+    }
     else console.log(`  x ${label} ${r.error}`);
   }
 }

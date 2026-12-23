@@ -1,8 +1,8 @@
 // Additional sources beyond Greenhouse/Lever/Ashby/Workday. Same normalized job shape as sources.mjs.
 // Company-slug platforms: rippling, smartrecruiters, workable, bamboohr, breezy, personio, teamtailor, eightfold.
 // Singletons (slug "-"): atlassian, github, spotify, amazon, and google + apple from sources-sites.mjs.
-// Aggregators (toggled by criteria.openSources): email (a local folder), adzuna and usajobs (need keys),
-// themuse, remotive, himalayas, jobicy,
+// Aggregators (toggled by criteria.openSources): email (a local folder), adzuna, usajobs and thejobsapi
+// (need keys), themuse, remotive, himalayas, jobicy,
 // workingnomads, arbeitnow, wwr, and wellfound + builtin from sources-sites.mjs.
 import { htmlToText, decodeEntities } from './sources.mjs';
 import { fetchGoogle, fetchApple, fetchWellfound, fetchBuiltIn } from './sources-sites.mjs';
@@ -14,7 +14,7 @@ async function req(url, { method = 'GET', body, headers = {}, timeoutMs = 25000 
     const r = await fetch(url, { method, headers: { ...H, ...(body ? { 'content-type': 'application/json' } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timeoutMs) });
     const text = await r.text();
     let data = null; try { data = JSON.parse(text); } catch { /* not json */ }
-    return { status: r.status, ok: r.ok, data, text };
+    return { status: r.status, ok: r.ok, data, text, headers: r.headers };
   } catch (e) { return { status: 0, ok: false, data: null, text: '', error: e.name === 'TimeoutError' ? 'timeout' : e.message }; }
 }
 const bad = (r) => ({ ok: false, jobs: [], error: r.error || `HTTP ${r.status}` });
@@ -511,10 +511,140 @@ export async function fetchUSAJobs(criteria = {}) {
   return { ok: true, jobs: [...byId.values()] };
 }
 
+// ---------------- The Jobs API ----------------
+// https://thejobsapi.com/docs. Each returned job counts against the plan, even a duplicate.
+// Share maxJobs across searches and follow short or empty pages while they have a cursor.
+const THEJOBSAPI_COUNTRIES = ['US', 'CA', 'GB', 'AU', 'DE'];
+const THEJOBSAPI_WINDOWS = ['1h', '24h', '7d', '30d', '6m'];
+const THEJOBSAPI_PAGE = 100;
+const THEJOBSAPI_MAX_PAGES = 5;
+const THEJOBSAPI_MAX_WAIT_S = 30;
+
+const theJobsAPISalary = (s) => {
+  const lo = Number(s?.min) || 0, hi = Number(s?.max) || 0;
+  if (!lo && !hi) return '';
+  const annual = s.period === 'YEAR';
+  const n = (v) => (annual ? `${Math.round(v / 1000)}k` : String(v));
+  if (annual && s.currency === 'USD') {
+    if (lo && hi) return lo === hi ? `$${n(hi)}` : `$${n(lo)} - $${n(hi)}`;
+    return hi ? `up to $${n(hi)}` : `from $${n(lo)}`;
+  }
+  const amount = lo && hi ? (lo === hi ? n(hi) : `${n(lo)}-${n(hi)}`) : hi ? `up to ${n(hi)}` : `from ${n(lo)}`;
+  return [s.currency, amount, annual || !s.period ? '' : `per ${String(s.period).toLowerCase()}`].filter(Boolean).join(' ');
+};
+
+// What went wrong, in words a person can act on. The API answers errors as problem+json with a readable
+// `detail`; the key is taken out of anything quoted, in case a proxy ever echoes a header back.
+const theJobsAPIError = (r, country, key) => {
+  if (r.error) return r.error === 'timeout' ? 'timeout' : 'network error';
+  if (r.status === 401) return 'THEJOBSAPI_KEY was not accepted (HTTP 401)';
+  if (r.status === 402) return 'the trial has ended and no plan is active (HTTP 402)';
+  if (r.status === 429) return r.data?.quota_exceeded ? `the plan's ${String(r.data.quota_exceeded).replaceAll(key, '[key]')} allowance is used up (HTTP 429)` : 'rate limited (HTTP 429)';
+  const detail = typeof r.data?.detail === 'string' ? r.data.detail.replaceAll(key, '[key]').slice(0, 160) : '';
+  if (r.status === 403) return `${country}: ${detail || 'not in this plan'} (HTTP 403)`;
+  return `HTTP ${r.status}${detail ? `: ${detail}` : ''}`;
+};
+
+/**
+ * One title search per term per country, followed by cursor. Terms come from the profile's `titleTerms`
+ * unless `thejobsapi.queries` overrides them, matching how Adzuna and USAJOBS work.
+ */
+export async function fetchTheJobsAPI(criteria = {}) {
+  const key = process.env.THEJOBSAPI_KEY?.trim();
+  if (!key) return { ok: false, jobs: [], error: 'needs THEJOBSAPI_KEY (paid, with a free trial at https://thejobsapi.com/sign-up)' };
+
+  if (/\s/.test(key)) return { ok: false, jobs: [], error: 'check THEJOBSAPI_KEY for spaces or line breaks' };
+  const cfg = criteria.thejobsapi || {};
+  // The criteria are JSON a person edits by hand, so a list written as a single value is said, not thrown.
+  for (const list of ['countries', 'queries']) {
+    if (cfg[list] != null && !Array.isArray(cfg[list])) return { ok: false, jobs: [], error: `thejobsapi.${list} must be a list, like ["${list === 'countries' ? 'US' : 'design engineer'}"]` };
+  }
+  const asked = (cfg.countries?.length ? cfg.countries : ['US']).map((c) => String(c).trim().toUpperCase()).map((c) => (c === 'UK' ? 'GB' : c));
+  const countries = [...new Set(asked)].filter((c) => THEJOBSAPI_COUNTRIES.includes(c));
+  if (!countries.length) return { ok: false, jobs: [], error: `no supported country in thejobsapi.countries (have: ${THEJOBSAPI_COUNTRIES.join(', ')})` };
+  // A profile term is searched as a phrase, the way scoring matches it. A query written by hand is sent as
+  // written, so it can use the API's own syntax: OR, -exclude, "a phrase", prefix*.
+  const queries = (cfg.queries?.length
+    ? cfg.queries.map((q) => String(q).trim())
+    : Object.entries(criteria.titleTerms || {}).sort((a, b) => b[1] - a[1]).slice(0, cfg.maxQueries ?? 6).map(([t]) => t.replace(/"/g, ' ').trim()).map((t) => (t ? `"${t}"` : ''))
+  ).filter(Boolean);
+  if (!queries.length) return { ok: false, jobs: [], error: 'no titleTerms and no thejobsapi.queries to search for' };
+  const window = cfg.window ?? '7d';
+  if (!THEJOBSAPI_WINDOWS.includes(window)) return { ok: false, jobs: [], error: `thejobsapi.window must be one of ${THEJOBSAPI_WINDOWS.join(', ')}` };
+
+  const maxJobs = Number.isInteger(cfg.maxJobs) && cfg.maxJobs > 0 ? cfg.maxJobs : 200;
+  const remoteOnly = cfg.remoteOnly ?? criteria.location?.requireRemote ?? false;
+  const headers = { authorization: `Bearer ${key}` };
+  const searches = countries.flatMap((country) => queries.map((title) => ({ country, title })));
+  const share = Math.max(1, Math.floor(maxJobs / searches.length));
+
+  const byId = new Map();   // the same posting comes back under several terms
+  const notInPlan = new Set();
+  let received = 0, calls = 0, failed = 0, lastError = '', stop = false;
+  const get = async (url) => {
+    calls++;
+    const r = await req(url, { headers });
+    // Over the per-minute rate, as opposed to an allowance used up: wait as told and ask once more.
+    const wait = Number(r.headers?.get('retry-after') ?? 1);
+    if (r.status !== 429 || r.data?.quota_exceeded || !(wait >= 0 && wait <= THEJOBSAPI_MAX_WAIT_S)) return r;
+    await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+    calls++;
+    return req(url, { headers });
+  };
+
+  for (const { country, title } of searches) {
+    if (stop || received >= maxJobs) break;
+    if (notInPlan.has(country)) continue;
+    let got = 0, cursor = '';
+    for (let page = 1; page <= THEJOBSAPI_MAX_PAGES; page++) {
+      const limit = Math.min(THEJOBSAPI_PAGE, share - got, maxJobs - received);
+      if (limit < 1) break;
+      const qs = new URLSearchParams({ country, title, window, description: 'html', limit: String(limit) });
+      if (remoteOnly) qs.set('remote', 'true');
+      if (cursor) qs.set('cursor', cursor);
+      const r = await get(`https://api.thejobsapi.com/v1/jobs?${qs}`);
+      if (!r.ok || !Array.isArray(r.data?.jobs)) {
+        failed++; lastError = theJobsAPIError(r, country, key);
+        if (r.status === 403) notInPlan.add(country);                   // the plan's other countries may still answer
+        else if ([401, 402, 429].includes(r.status)) stop = true;       // no later request can do better
+        break;
+      }
+      received += r.data.jobs.length; got += r.data.jobs.length;
+      for (const j of r.data.jobs) {
+        if (!j || !(typeof j.id === 'string' || Number.isSafeInteger(j.id)) || !String(j.id).trim()) continue;
+        const id = `tja:${j.id}`;
+        const url = [j.url, j.apply_url].find((u) => typeof u === 'string' && /^https?:\/\//i.test(u) && URL.canParse(u));
+        if (byId.has(id) || !url || typeof j.title !== 'string' || !j.title.trim()) continue;
+        const remote = j.remote === true || j.work_arrangement === 'remote';
+        const location = [...new Set((Array.isArray(j.locations) ? j.locations : []).map((l) => l?.label).filter((v) => typeof v === 'string' && v))].join('; ').slice(0, 300);
+        byId.set(id, job({
+          id,
+          source: 'thejobsapi',
+          company: typeof j.organization === 'string' && j.organization.trim() || 'Unknown',
+          title: j.title.trim(),
+          url,
+          location: location || (remote ? 'Remote' : ''),
+          remote,
+          // The employer's date when it publishes one; otherwise the day the posting was first collected.
+          posted: iso(j.posted_at || j.first_seen_at),
+          descriptionHtml: typeof j.description_html === 'string' ? j.description_html : '',
+          salary: theJobsAPISalary(j.salary),
+          employmentType: (Array.isArray(j.employment_types) ? j.employment_types : []).filter((t) => typeof t === 'string').map((t) => t.toLowerCase().replace(/_/g, ' ')).join(', '),
+        }));
+      }
+      cursor = r.data.next_cursor;
+      if (!cursor) break;
+    }
+  }
+  if (!byId.size && failed) return { ok: false, jobs: [], error: `${failed}/${calls} requests failed (${lastError})` };
+  return { ok: true, jobs: [...byId.values()], recentOnly: true };
+}
+
 export const OPEN_SOURCES = {
   email: { label: 'Alert emails (Inbox folder)', fn: async (c) => (await import('./sources-email.mjs')).fetchEmailInbox(c) },
   adzuna: { label: 'Adzuna', fn: fetchAdzuna },
   usajobs: { label: 'USAJOBS (US federal)', fn: fetchUSAJobs },
+  thejobsapi: { label: 'The Jobs API', fn: fetchTheJobsAPI },
   themuse: { label: 'The Muse (remote, design + engineering)', fn: fetchTheMuse },
   tekjobs: { label: 'TekJobs postings', fn: fetchTekJobs, defaultOn: true },
   remotive: { label: 'Remotive', fn: fetchRemotive },

@@ -56,8 +56,8 @@ function intentLine(doc: Doc): string {
   return parts.join(" · ") + ".";
 }
 const ACTIVE = "__active__";
-const KNOWN_SOURCES = ["remoteok", "hn", "email", "adzuna", "usajobs", "themuse", "remotive", "himalayas", "jobicy", "workingnomads", "arbeitnow", "wwr", "wellfound", "builtin"];
-const SOURCE_LABEL: Record<string, string> = { remoteok: "RemoteOK", hn: "HN Who is hiring", email: "Alert emails (Inbox/)", adzuna: "Adzuna (needs a key)", usajobs: "USAJOBS (needs a key)", themuse: "The Muse", remotive: "Remotive", himalayas: "Himalayas", jobicy: "Jobicy", workingnomads: "Working Nomads", arbeitnow: "Arbeitnow", wwr: "We Work Remotely", wellfound: "Wellfound (reads the page; opt-in)", builtin: "Built In (reads the page; opt-in)" };
+const KNOWN_SOURCES = ["remoteok", "hn", "email", "adzuna", "usajobs", "thejobsapi", "themuse", "remotive", "himalayas", "jobicy", "workingnomads", "arbeitnow", "wwr", "wellfound", "builtin"];
+const SOURCE_LABEL: Record<string, string> = { remoteok: "RemoteOK", hn: "HN Who is hiring", email: "Alert emails (Inbox/)", adzuna: "Adzuna (needs a key)", usajobs: "USAJOBS (needs a key)", thejobsapi: "The Jobs API (needs a paid key)", themuse: "The Muse", remotive: "Remotive", himalayas: "Himalayas", jobicy: "Jobicy", workingnomads: "Working Nomads", arbeitnow: "Arbeitnow", wwr: "We Work Remotely", wellfound: "Wellfound (reads the page; opt-in)", builtin: "Built In (reads the page; opt-in)" };
 
 const get = (doc: Doc, path: string[]): unknown => path.reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Doc)[k] : undefined), doc);
 function set(doc: Doc, path: string[], value: unknown): Doc {
@@ -374,7 +374,7 @@ export function Criteria() {
         <Tabs.Content value="sources">
           <Card padding="lg">
             <div className="form">
-              <p className="muted">Aggregator feeds with no company slug. Company boards live on the Companies page. Adzuna and USAJOBS also need a free key in the environment.</p>
+              <p className="muted">Aggregator feeds with no company slug. Company boards live on the Companies page. Adzuna and USAJOBS also need a free key in the environment, and The Jobs API a paid one.</p>
               <div className="form__row">
                 {Object.keys(sources).map((k) => (
                   <Switch key={k} label={SOURCE_LABEL[k] ?? k} checked={!!sources[k]} onCheckedChange={(v) => update(set(doc, ["openSources", k], v === true))} />
