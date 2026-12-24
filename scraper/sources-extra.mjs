@@ -550,17 +550,19 @@ const theJobsAPIError = (r, country, key) => {
  * unless `thejobsapi.queries` overrides them, matching how Adzuna and USAJOBS work.
  */
 export async function fetchTheJobsAPI(criteria = {}) {
-  const key = process.env.THEJOBSAPI_KEY?.trim();
-  if (!key) return { ok: false, jobs: [], error: 'needs THEJOBSAPI_KEY (paid, with a free trial at https://thejobsapi.com/sign-up)' };
-
-  if (/\s/.test(key)) return { ok: false, jobs: [], error: 'check THEJOBSAPI_KEY for spaces or line breaks' };
   const cfg = criteria.thejobsapi || {};
+  const sample = cfg.mode === 'sample';
+  if (cfg.mode != null && !sample && cfg.mode !== 'account') return { ok: false, jobs: [], error: 'thejobsapi.mode must be sample or account' };
+  const key = sample ? undefined : process.env.THEJOBSAPI_KEY?.trim();
+  if (!sample && !key) return { ok: false, jobs: [], error: 'account search needs THEJOBSAPI_KEY, or choose Try with free sample jobs in Criteria' };
+  if (key && /\s/.test(key)) return { ok: false, jobs: [], error: 'check THEJOBSAPI_KEY for spaces or line breaks' };
   // The criteria are JSON a person edits by hand, so a list written as a single value is said, not thrown.
   for (const list of ['countries', 'queries']) {
     if (cfg[list] != null && !Array.isArray(cfg[list])) return { ok: false, jobs: [], error: `thejobsapi.${list} must be a list, like ["${list === 'countries' ? 'US' : 'design engineer'}"]` };
   }
   const asked = (cfg.countries?.length ? cfg.countries : ['US']).map((c) => String(c).trim().toUpperCase()).map((c) => (c === 'UK' ? 'GB' : c));
-  const countries = [...new Set(asked)].filter((c) => THEJOBSAPI_COUNTRIES.includes(c));
+  if (sample && !asked.includes('US')) return { ok: false, jobs: [], error: 'add US to thejobsapi.countries to try the US sample' };
+  const countries = sample ? ['US'] : [...new Set(asked)].filter((c) => THEJOBSAPI_COUNTRIES.includes(c));
   if (!countries.length) return { ok: false, jobs: [], error: `no supported country in thejobsapi.countries (have: ${THEJOBSAPI_COUNTRIES.join(', ')})` };
   // A profile term is searched as a phrase, the way scoring matches it. A query written by hand is sent as
   // written, so it can use the API's own syntax: OR, -exclude, "a phrase", prefix*.
@@ -570,16 +572,17 @@ export async function fetchTheJobsAPI(criteria = {}) {
   ).filter(Boolean);
   if (!queries.length) return { ok: false, jobs: [], error: 'no titleTerms and no thejobsapi.queries to search for' };
   const window = cfg.window ?? '7d';
-  if (!THEJOBSAPI_WINDOWS.includes(window)) return { ok: false, jobs: [], error: `thejobsapi.window must be one of ${THEJOBSAPI_WINDOWS.join(', ')}` };
+  if (!sample && !THEJOBSAPI_WINDOWS.includes(window)) return { ok: false, jobs: [], error: `thejobsapi.window must be one of ${THEJOBSAPI_WINDOWS.join(', ')}` };
 
   const maxJobs = Number.isInteger(cfg.maxJobs) && cfg.maxJobs > 0 ? cfg.maxJobs : 200;
   const remoteOnly = cfg.remoteOnly ?? criteria.location?.requireRemote ?? false;
-  const headers = { authorization: `Bearer ${key}` };
+  const headers = sample ? {} : { authorization: `Bearer ${key}` };
   const searches = countries.flatMap((country) => queries.map((title) => ({ country, title })));
   const share = Math.max(1, Math.floor(maxJobs / searches.length));
 
   const byId = new Map();   // the same posting comes back under several terms
   const notInPlan = new Set();
+  let sampleSize;
   let received = 0, calls = 0, failed = 0, lastError = '', stop = false;
   const get = async (url) => {
     calls++;
@@ -599,16 +602,21 @@ export async function fetchTheJobsAPI(criteria = {}) {
     for (let page = 1; page <= THEJOBSAPI_MAX_PAGES; page++) {
       const limit = Math.min(THEJOBSAPI_PAGE, share - got, maxJobs - received);
       if (limit < 1) break;
-      const qs = new URLSearchParams({ country, title, window, description: 'html', limit: String(limit) });
+      // The sample uses literal title fragments and never receives account parameters.
+      const qs = sample
+        ? new URLSearchParams({ title: title.replace(/^"(.+)"$/, '$1'), limit: String(limit) })
+        : new URLSearchParams({ country, title, window, description: 'html', limit: String(limit) });
       if (remoteOnly) qs.set('remote', 'true');
       if (cursor) qs.set('cursor', cursor);
-      const r = await get(`https://api.thejobsapi.com/v1/jobs?${qs}`);
+      const path = sample ? '/v1/demo/jobs' : '/v1/jobs';
+      const r = await get(`https://api.thejobsapi.com${path}?${qs}`);
       if (!r.ok || !Array.isArray(r.data?.jobs)) {
-        failed++; lastError = theJobsAPIError(r, country, key);
+        failed++; lastError = sample ? `US sample unavailable (${r.status || 'network error'})` : theJobsAPIError(r, country, key);
         if (r.status === 403) notInPlan.add(country);                   // the plan's other countries may still answer
         else if ([401, 402, 429].includes(r.status)) stop = true;       // no later request can do better
         break;
       }
+      if (sample && Number.isInteger(r.data.sample?.size)) sampleSize = r.data.sample.size;
       received += r.data.jobs.length; got += r.data.jobs.length;
       for (const j of r.data.jobs) {
         if (!j || !(typeof j.id === 'string' || Number.isSafeInteger(j.id)) || !String(j.id).trim()) continue;
@@ -627,7 +635,9 @@ export async function fetchTheJobsAPI(criteria = {}) {
           remote,
           // The employer's date when it publishes one; otherwise the day the posting was first collected.
           posted: iso(j.posted_at || j.first_seen_at),
-          descriptionHtml: typeof j.description_html === 'string' ? j.description_html : '',
+          descriptionHtml: sample && typeof j.description_text === 'string'
+            ? j.description_text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+            : typeof j.description_html === 'string' ? j.description_html : '',
           salary: theJobsAPISalary(j.salary),
           employmentType: (Array.isArray(j.employment_types) ? j.employment_types : []).filter((t) => typeof t === 'string').map((t) => t.toLowerCase().replace(/_/g, ' ')).join(', '),
         }));
@@ -637,7 +647,7 @@ export async function fetchTheJobsAPI(criteria = {}) {
     }
   }
   if (!byId.size && failed) return { ok: false, jobs: [], error: `${failed}/${calls} requests failed (${lastError})` };
-  return { ok: true, jobs: [...byId.values()], recentOnly: true };
+  return { ok: true, jobs: [...byId.values()], recentOnly: true, ...(sample ? { sampleSize } : {}) };
 }
 
 export const OPEN_SOURCES = {

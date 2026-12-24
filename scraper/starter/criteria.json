@@ -54,7 +54,7 @@
     "searchBy": "title"
   },
   "thejobsapi": {
-    "_note": "Needs THEJOBSAPI_KEY in the environment (a paid API with a 14-day free trial, https://thejobsapi.com/sign-up) and openSources.thejobsapi set to true. Postings from employers' own career sites and ATS boards, with full descriptions and the employer's link. Searches your top titleTerms as title phrases unless queries is set. countries: US, CA, GB, AU, DE. window: 1h, 24h, 7d, 30d or 6m. Every job returned counts against the plan, so maxJobs caps one run.",
+    "_note": "Set openSources.thejobsapi to true. Set mode to sample to try free US jobs without a key, or account (default) with THEJOBSAPI_KEY for full search (free 14-day trial, https://thejobsapi.com/sign-up). Postings from employers' own career sites and ATS boards, with full descriptions and the employer's link. Searches your top titleTerms as title phrases unless queries is set. countries: US, CA, GB, AU, DE. window: 1h, 24h, 7d, 30d or 6m. Every job returned counts against the plan, so maxJobs caps one run.",
     "countries": ["US"],
     "queries": [],
     "maxQueries": 6,

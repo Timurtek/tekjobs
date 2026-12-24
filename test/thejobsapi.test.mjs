@@ -293,3 +293,30 @@ test('no new posting in the window is an answer, not a failure, and the result s
   answers = [page([posting(1)]), page([])];
   assert.equal((await fetchTheJobsAPI(criteria())).recentOnly, true);
 });
+
+test('the free US sample uses literal titles, no credentials and the sample cursor', async () => {
+  answers = [page([], 'day.1'), page([posting(2, { description_html: null, description_text: '<developer> & design' })])];
+  answers[0].body.sample = { size: 214 };
+  const result = await fetchTheJobsAPI(criteria({ mode: 'sample', countries: ['US', 'GB'], maxQueries: 1, remoteOnly: true }));
+  assert.equal(result.sampleSize, 214);
+  assert.equal(result.jobs[0].descriptionHtml, '&lt;developer&gt; &amp; design');
+  assert.equal(calls.length, 2);
+  for (const call of calls) {
+    assert.equal(new Headers(call.headers).has('authorization'), false);
+    assert.equal(call.url.split('?')[0], 'https://api.thejobsapi.com/v1/demo/jobs');
+  }
+  assert.deepEqual(Object.fromEntries(params(0)), { title: 'design engineer', limit: '100', remote: 'true' });
+  assert.equal(params(1).get('cursor'), 'day.1');
+});
+
+test('sample mode works without a key and never falls back to the account', async () => {
+  delete process.env.THEJOBSAPI_KEY;
+  answers = [page([posting(1)])];
+  assert.equal((await fetchTheJobsAPI(criteria({ mode: 'sample', maxQueries: 1 }))).jobs.length, 1);
+  process.env.THEJOBSAPI_KEY = KEY;
+  answers = [problem(403)];
+  assert.equal((await fetchTheJobsAPI(criteria({ mode: 'sample' }))).ok, false);
+  assert.equal((await fetchTheJobsAPI(criteria({ mode: 'sampl' }))).ok, false);
+  assert.equal((await fetchTheJobsAPI(criteria({ mode: 'sample', countries: ['DE'] }))).ok, false);
+  assert.equal(calls.length, 2);
+});

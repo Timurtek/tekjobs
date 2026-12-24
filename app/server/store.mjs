@@ -867,7 +867,9 @@ export function companies() {
 /** The aggregator feeds: which are on under the criteria's openSources, and how each did last time. */
 export async function feeds() {
   const { OPEN_SOURCES } = await import('../../scraper/sources-extra.mjs');
-  const open = safe(() => loadCriteria().openSources, {}) || {};
+  const criteria = safe(() => loadCriteria(), {}) || {};
+  const open = criteria.openSources || {};
+  const needsKey = (key) => ['adzuna', 'usajobs'].includes(key) || (key === 'thejobsapi' && criteria.thejobsapi?.mode !== 'sample');
   const h = loadHealth();
   const row = (key, label, enabled, needsKey = false) => {
     const f = h.feeds[label] || {};
@@ -876,7 +878,7 @@ export async function feeds() {
   return [
     row('remoteok', 'RemoteOK', open.remoteok !== false),
     row('hn', 'HN Who is hiring', open.hn !== false),
-    ...Object.entries(OPEN_SOURCES).map(([key, def]) => row(key, def.label, def.defaultOn ? open[key] !== false : !!open[key], ['adzuna', 'usajobs', 'thejobsapi'].includes(key))),
+    ...Object.entries(OPEN_SOURCES).map(([key, def]) => row(key, def.label, def.defaultOn ? open[key] !== false : !!open[key], needsKey(key))),
   ];
 }
 
