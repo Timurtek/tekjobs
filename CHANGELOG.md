@@ -2,6 +2,12 @@
 
 Every release, newest first. Written by semantic-release from the commit messages.
 
+## [0.61.1](https://github.com/Timurtek/tekjobs/compare/v0.61.0...v0.61.1) (2027-01-01)
+
+### Fixes
+
+* **site:** signed-in pages load on Vercel again, and the webhook skips other products ([#30](https://github.com/Timurtek/tekjobs/issues/30)) ([5f7875e](https://github.com/Timurtek/tekjobs/commit/5f7875e9553ca8a7c7fc4a09047cd398298af2dc))
+
 ## [0.61.0](https://github.com/Timurtek/tekjobs/compare/v0.60.0...v0.61.0) (2026-10-17)
 
 ### Features
