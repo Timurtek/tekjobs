@@ -1,74 +1,19 @@
-# Every push to main: tests, the app's type check and Zengin check, then semantic-release decides from the
-# commit messages whether there is a release, and if so bumps package.json, writes CHANGELOG.md, tags, and
-# publishes GitHub release notes. A release also goes to ghcr.io as the container image (Dockerfile, deploy/docker).
+# Releases only. The tests run before a push, on the machine that pushes: `npm run verify` and .husky/pre-push.
+# Publishing stays here because npm trusts this workflow's identity and no token exists anywhere else.
+#
+# Every push to main: semantic-release decides from the commit messages whether there is a release, and if so
+# bumps package.json, writes CHANGELOG.md, tags, and publishes GitHub release notes. A release also goes to ghcr.io as the container image (Dockerfile, deploy/docker).
 name: Release
 
 on:
   push:
-    branches: [main]
-  pull_request:
     branches: [main]
 
 permissions:
   contents: read
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            app/package-lock.json
-            site/package-lock.json
-      - run: npm ci --ignore-scripts
-      - run: npm test
-      - run: npm ci --ignore-scripts
-        working-directory: app
-      # The app: the real build (tokens, type check, bundle), then the design-system rules. A fresh clone has no
-      # generated tokens until the build makes them, so running tsc alone would pass while vite build failed.
-      - run: npm run build
-        working-directory: app
-      - run: npx zengin check
-        working-directory: app
-      # One browser run of the built app on a copy of the sample vault (app/e2e).
-      - run: npx playwright install --with-deps chromium
-        working-directory: app
-      - run: npm run test:e2e
-        working-directory: app
-      # The site: types and the design-system rules. Vercel does the build.
-      - run: npm ci --ignore-scripts
-        working-directory: site
-      - run: npx zengin tokens && npx tsc --noEmit -p .
-        working-directory: site
-      - run: npx zengin check
-        working-directory: site
-
-  # The container image (Dockerfile, deploy/docker): it builds, starts on an empty profile folder, takes the sample,
-  # answers on loopback, and refuses a forwarded request without an allowed Tailscale login.
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: docker build -t tekjobs:ci .
-      - name: Smoke test
-        run: |
-          mkdir -p "$RUNNER_TEMP/vault" && chmod 777 "$RUNNER_TEMP/vault"
-          docker run -d --name tj -v "$RUNNER_TEMP/vault:/vault" tekjobs:ci
-          sleep 5
-          docker exec tj tekjobs init --sample /vault
-          docker exec tj node -e "fetch('http://127.0.0.1:8787/api/summary').then(r=>{if(!r.ok)process.exit(1)})"
-          docker exec tj node -e "fetch('http://127.0.0.1:8787/api/summary',{headers:{'x-forwarded-for':'100.64.0.2'}}).then(r=>{if(r.status!==403)process.exit(1)})"
-          docker logs tj
-          docker rm -f tj
-
   release:
-    needs: [check, docker]
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write

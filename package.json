@@ -14,6 +14,7 @@
   "scripts": {
     "prepare": "husky || true",
     "release": "semantic-release",
+    "verify": "node tools/verify.mjs",
     "test": "node --test \"test/**/*.test.mjs\"",
     "init": "node cli.mjs init",
     "status": "node cli.mjs status",

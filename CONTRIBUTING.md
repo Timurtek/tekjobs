@@ -22,7 +22,7 @@ The second most useful contribution is a source adapter for a platform the scan 
 | `app/` | the app, its API server and the MCP server (Vite, React, Zengin UI) | `cd app && npm install` | `npm run build && npx zengin check` |
 | `site/` | tekjobs.timurtek.com: landing, docs, employer postings (Next.js on Zengin UI) | `cd site && npm install` | `npx zengin tokens && npx tsc --noEmit -p . && npx zengin check` |
 
-CI runs all three on every push and pull request. Run the ones you touched before opening the PR.
+`npm run verify` in the root runs all three side by side, and the pre-push hook runs it for you. There are no test runs on GitHub, so a pull request is checked on your machine before you open it and on the maintainer's before it is merged.
 
 One thing a fresh clone trips on: the design tokens (`src/styles/generated/tokens.css` in the app and the site) are generated, not committed. `npm run dev` and `npm run build` in either folder generate them first; calling `vite` or `next` directly on a fresh clone fails until you have run `npx zengin tokens` once.
 
@@ -75,4 +75,4 @@ Four layers, all against fictional data (the sample vault, the LinkedIn fixture,
 | MCP and CLI (`test/mcp.test.mjs`, `test/cli.test.mjs`) | Every advertised tool has a handler and the read-only ones answer; `init`, `status`, `--version`, `import linkedin --preview` in a temp home | part of `npm test` |
 | Browser (`app/e2e`) | The built app on the sample vault: Today, Jobs and a note's reasons, the People tab, the copy panel, People, Sources, Criteria | `cd app && npm run build && npm run test:e2e` (once: `npx playwright install chromium`) |
 
-CI runs all four on every push and pull request. A change to a route, a tool or a CLI command should come with a line in the matching file; a change to what a posting scores should come with a case in `test/scoring.test.mjs`.
+`npm run verify` runs all four, builds the site and requests its pages, and tests the container image when its setup changed. The pre-push hook runs it on every push. A change to a route, a tool or a CLI command should come with a line in the matching file; a change to what a posting scores should come with a case in `test/scoring.test.mjs`.

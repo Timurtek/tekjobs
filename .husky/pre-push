@@ -1,0 +1,1 @@
+node tools/verify.mjs --pre-push
