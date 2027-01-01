@@ -16,7 +16,8 @@ import { guardSettings, remoteRefusal } from './guard.mjs';
 import { buildJournal, renderJournal, writeJournal } from '../../scraper/journal.mjs';
 
 const PORT = Number(process.env.PORT || 8787);
-const DIST = fileURLToPath(new URL('../dist', import.meta.url));
+// TEKJOBS_DIST: tools/verify.mjs tests a build without touching the one a running server is serving.
+const DIST = process.env.TEKJOBS_DIST ? path.resolve(process.env.TEKJOBS_DIST) : fileURLToPath(new URL('../dist', import.meta.url));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2' };
 
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(body)); };
