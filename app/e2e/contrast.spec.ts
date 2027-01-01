@@ -6,6 +6,8 @@ import AxeBuilder from "@axe-core/playwright";
 const PAGES = ["today", "overview", "jobs", "pipeline", "mail", "calendar", "people", "companies", "criteria", "profile", "runs", "agent", "settings"];
 
 async function failures(page: Page) {
+  // A page that never rendered has no text to fail, so it has to be there first.
+  await expect(page.locator("#root > *").first()).toBeVisible();
   await page.waitForTimeout(300);
   const r = await new AxeBuilder({ page }).withRules(["color-contrast"]).analyze();
   return r.violations.flatMap((v) => v.nodes.map((n) => {
