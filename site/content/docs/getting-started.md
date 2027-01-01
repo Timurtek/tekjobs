@@ -68,7 +68,7 @@ From a clone, `cd app && npm install`, then `npm run server` (API on 8787) and `
 
 ## The mornings
 
-The scan should run every morning without you. `tekjobs schedule` sets that up: on Windows it creates the Task Scheduler entry (daily at 07:30, `--time` to change it) that runs `run.cmd`; on macOS and Linux it prints the crontab line, and on macOS a launchd agent too, that runs `run.sh`. Both do the scan and then the read-only mail pass, so by the time you open Today the matches are filed and the mailbox has been read. `--print` shows the command without installing anything. From a clone the scan is `npm run scan` at the repository root.
+The scan should run every morning without you. `tekjobs schedule` sets that up: on Windows it creates the Task Scheduler entry (daily at 07:30, `--time` to change it) that runs `run.cmd`, and sets it to catch up if the computer was asleep or off; on macOS and Linux it prints the crontab line, and on macOS a launchd agent too, that runs `run.sh`. Both do the scan and then the read-only mail pass, so by the time you open Today the matches are filed and the mailbox has been read. `--print` shows the command without installing anything. From a clone the scan is `npm run scan` at the repository root.
 
 ## How long it takes
 
