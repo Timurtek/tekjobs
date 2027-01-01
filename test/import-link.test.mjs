@@ -44,7 +44,7 @@ test('classify: each board by its URL shape, LinkedIn by job id, Indeed refused'
   assert.deepEqual(classify('https://www.example.com/careers/?gh_jid=42'), { kind: 'greenhouse', slug: '', id: '42' });
   assert.deepEqual(classify('https://jobs.lever.co/acme/0b1c2d3e-1111-2222-3333-444455556666/apply'), { kind: 'lever', slug: 'acme', id: '0b1c2d3e-1111-2222-3333-444455556666' });
   assert.deepEqual(classify('https://jobs.ashbyhq.com/linear/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'), { kind: 'ashby', slug: 'linear', id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' });
-  assert.deepEqual(classify('https://ternion.security/careers?ashby_jid=71c804a4-b005-4778-8f9e-16f5905781f0'), { kind: 'ashby', slug: '', id: '71c804a4-b005-4778-8f9e-16f5905781f0' }, 'a careers page embedding Ashby; the board is read off the page');
+  assert.deepEqual(classify('https://careers.example.com/careers?ashby_jid=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'), { kind: 'ashby', slug: '', id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }, 'a careers page embedding Ashby; the board is read off the page');
   assert.deepEqual(classify('https://www.linkedin.com/jobs/view/4290001234/'), { kind: 'linkedin', id: '4290001234' });
   assert.deepEqual(classify('https://www.linkedin.com/jobs/view/design-engineer-at-acme-4290001234'), { kind: 'linkedin', id: '4290001234' });
   assert.deepEqual(classify('https://www.linkedin.com/jobs/collections/recommended/?currentJobId=4290009999'), { kind: 'linkedin', id: '4290009999' });

@@ -29,7 +29,7 @@ const SEARCHES = [
   // Recruiters and hiring managers writing about a role: LinkedIn's InMail relays, and the subjects they use.
   'from:(inmail-hit-reply@linkedin.com OR hit-reply@linkedin.com) OR subject:("reaching out" OR "opportunity" OR "role at" OR "position at" OR "contract position" OR "your background" OR "are you open")',
 ];
-/** One more search per run: the companies the person has applied to, by name, so "Update from Reddit" is found whatever sender it came from. */
+/** One more search per run: the companies the person has applied to, by name, so "Update from <company>" is found whatever sender it came from. */
 const companySearch = (companies) => companies.length ? `(${companies.slice(0, 40).map((c) => `"${String(c).replace(/"/g, '')}"`).join(' OR ')})` : '';
 const gmailLink = (id) => `https://mail.google.com/mail/u/0/#all/${id}`;
 
@@ -50,7 +50,7 @@ Report every message that is about one of the person's job applications: confirm
 The person's own records show applications at these companies (others may exist): ${companies.join(', ')}.` : ''}
 
 Output ONLY a JSON array, no prose, no code fence, one object per message:
-{"company": "company name as the email gives it", "role": "role title if stated, else empty string", "kind": "confirmation|rejection|advance|scheduling|info-request|outreach|other", "date": "YYYY-MM-DD", "gist": "one plain sentence", "from": "the sender exactly as the header shows it, Display Name <address>", "fromName": "the human who wrote, from the sender display name or the signature; empty only when no human is named. For a LinkedIn relay address (inmail-hit-reply@linkedin.com, hit-reply@linkedin.com) the display name is the person, so read the message if the search result does not show it; required for outreach", "postingUrl": "a link in the email to the job posting or to the application itself, if there is one, else empty string; never a scheduling, meeting, calendar or unsubscribe link", "when": "for an interview or scheduling email that names a date and time, that moment as YYYY-MM-DD HH:MM in the person's own time zone (date alone if no time is given), else empty string", "reqId": "a requisition or job id the email quotes (R-12345, JR361297, Job ID 10502343), else empty string", "messageId": "gmail message id", "subject": "subject line"}
+{"company": "company name as the email gives it", "role": "role title if stated, else empty string", "kind": "confirmation|rejection|advance|scheduling|info-request|outreach|other", "date": "YYYY-MM-DD", "gist": "one plain sentence", "from": "the sender exactly as the header shows it, Display Name <address>", "fromName": "the human who wrote, from the sender display name or the signature; empty only when no human is named. For a LinkedIn relay address (inmail-hit-reply@linkedin.com, hit-reply@linkedin.com) the display name is the person, so read the message if the search result does not show it; required for outreach", "postingUrl": "a link in the email to the job posting or to the application itself, if there is one, else empty string; never a scheduling, meeting, calendar or unsubscribe link", "when": "for an interview or scheduling email that names a date and time, that moment as YYYY-MM-DD HH:MM in the person's own time zone (date alone if no time is given), else empty string", "reqId": "a requisition or job id the email quotes (R-12345, JR100001, Job ID 10000001), else empty string", "messageId": "gmail message id", "subject": "subject line"}
 
 If nothing matches, output [].`;
 }
