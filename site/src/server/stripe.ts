@@ -1,5 +1,6 @@
 import "server-only";
 import { appUrl } from "@/lib/flags";
+import { SKU } from "@/lib/sku";
 
 /**
  * Stripe over its REST API, no SDK: one call to create a Checkout Session. The product is a job posting;
@@ -7,8 +8,6 @@ import { appUrl } from "@/lib/flags";
  * posting being paid for rides in the metadata so the webhook can publish it.
  */
 export const stripeConfigured = !!(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_PRICE_JOB_POSTING);
-
-export const SKU = { jobPosting: "job_posting" } as const;
 
 export async function createJobPostingCheckout({ userId, email, postingId }: { userId: string; email?: string | null; postingId: string }) {
   if (!stripeConfigured) throw Object.assign(new Error("Payments are not configured on this deployment."), { status: 503 });
