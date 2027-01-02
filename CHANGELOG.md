@@ -2,6 +2,12 @@
 
 Every release, newest first. Written by semantic-release from the commit messages.
 
+## [0.61.2](https://github.com/Timurtek/tekjobs/compare/v0.61.1...v0.61.2) (2027-01-02)
+
+### Fixes
+
+* **schedule:** the morning scan catches up when the computer was asleep ([#35](https://github.com/Timurtek/tekjobs/issues/35)) ([9e06d7b](https://github.com/Timurtek/tekjobs/commit/9e06d7b4b9b7bf58dce8947712d73bf7c20cfde5))
+
 ## [0.61.1](https://github.com/Timurtek/tekjobs/compare/v0.61.0...v0.61.1) (2027-01-01)
 
 ### Fixes
