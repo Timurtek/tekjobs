@@ -28,7 +28,7 @@
   },
   "recency": { "days2": 25, "days7": 15, "days30": 5, "days90": -5, "older": -25 },
   "openSources": {
-    "remoteok": true, "hn": true, "email": true, "adzuna": false, "usajobs": false,
+    "remoteok": true, "hn": true, "email": true, "adzuna": false, "usajobs": false, "thejobsapi": false,
     "themuse": true, "remotive": false, "himalayas": true, "jobicy": true,
     "workingnomads": true, "arbeitnow": false, "wwr": true,
     "wellfound": false, "builtin": false
@@ -52,6 +52,14 @@
     "pages": 2,
     "datePosted": 30,
     "searchBy": "title"
+  },
+  "thejobsapi": {
+    "_note": "Set openSources.thejobsapi to true. Set mode to sample to try free US jobs without a key, or account (default) with THEJOBSAPI_KEY for full search (free 14-day trial, https://thejobsapi.com/sign-up). Postings from employers' own career sites and ATS boards, with full descriptions and the employer's link. Searches your top titleTerms as title phrases unless queries is set. countries: US, CA, GB, AU, DE. window: 1h, 24h, 7d, 30d or 6m. Every job returned counts against the plan, so maxJobs caps one run.",
+    "countries": ["US"],
+    "queries": [],
+    "maxQueries": 6,
+    "window": "7d",
+    "maxJobs": 200
   },
   "maxDescriptionChars": 6000
 }
