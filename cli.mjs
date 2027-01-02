@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { TASK_NAME, windowsSchedule } from './scraper/schedule.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const [cmd, ...rest] = process.argv.slice(2);
@@ -334,19 +335,22 @@ function schedule() {
   const [hh, mm] = time.split(':').map(Number);
   const printOnly = rest.includes('--print');
   if (process.platform === 'win32') {
-    const cmd = `schtasks /Create /F /SC DAILY /ST ${time} /TN "TekJobs Daily Scan" /TR "\\"${path.join(ROOT, 'run.cmd')}\\""`;
-    console.log(`Windows Task Scheduler entry "TekJobs Daily Scan", daily at ${time}, running run.cmd (the scan, then the read-only mail and calendar passes):\n  ${cmd}`);
+    const { create, catchUp } = windowsSchedule({ time, script: path.join(ROOT, 'run.cmd') });
+    console.log(`Windows Task Scheduler entry "${TASK_NAME}", daily at ${time}, running run.cmd (the scan, then the read-only mail and calendar passes), then set to catch up when the computer was asleep or off:\n  ${create}\n  ${catchUp}`);
     if (printOnly) return;
-    const r = spawnSync(cmd, { shell: true, encoding: 'utf8' });
-    if (r.status === 0) console.log('Installed. See it in Task Scheduler, or remove it with: schtasks /Delete /TN "TekJobs Daily Scan" /F');
-    else console.error(`schtasks answered ${r.status}: ${(r.stderr || r.stdout || '').trim()}\nRun the command above in an elevated terminal if Windows asked for permission.`);
+    const r = spawnSync(create, { shell: true, encoding: 'utf8' });
+    if (r.status !== 0) return console.error(`schtasks answered ${r.status}: ${(r.stderr || r.stdout || '').trim()}\nRun the commands above in an elevated terminal if Windows asked for permission.`);
+    console.log(`Installed. See it in Task Scheduler, or remove it with: schtasks /Delete /TN "${TASK_NAME}" /F`);
+    const c = spawnSync(catchUp, { shell: true, encoding: 'utf8' });
+    if (c.status === 0) console.log(`If the computer is asleep or off at ${time}, the scan runs once it is back.`);
+    else console.error(`The task is installed, but it will skip a morning the computer sleeps through: turning on catch-up failed.\n${(c.stderr || c.stdout || '').trim()}\nIn Task Scheduler, open the task's Settings and tick "Run task as soon as possible after a scheduled start is missed".`);
     return;
   }
   const sh = path.join(ROOT, 'run.sh');
-  console.log(`Add one line to your crontab (crontab -e), daily at ${time}:\n  ${mm} ${hh} * * * ${sh}\n`);
+  console.log(`Add one line to your crontab (crontab -e), daily at ${time}:\n  ${mm} ${hh} * * * ${sh}\ncron skips a morning the computer sleeps through.\n`);
   if (process.platform === 'darwin') {
     const plist = path.join(process.env.HOME || '~', 'Library', 'LaunchAgents', 'com.tekjobs.scan.plist');
-    console.log(`Or, on macOS, a launchd agent (it survives sleep better than cron):
+    console.log(`Or, on macOS, a launchd agent, which runs on waking when the computer slept through the time:
   cat > ${plist} <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
